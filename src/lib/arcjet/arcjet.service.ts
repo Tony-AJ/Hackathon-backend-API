@@ -22,7 +22,7 @@ export class ArcjetService {
       slidingWindow({
         mode,
         interval: 60,
-        max: 60,
+        max: 10,
       }),
     ],
   });
