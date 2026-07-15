@@ -7,9 +7,15 @@ import { ArcjetModule } from './lib/arcjet/arcjet.module';
 import { ArcjetGuard } from './common/guards/arcjet.guard';
 import { PrismaModule } from './lib/database/prisma.module';
 import { auth } from './lib/auth/auth';
+import { UserModule } from './module/user/user.module';
 
 @Module({
-  imports: [ArcjetModule, PrismaModule, AuthModule.forRoot({ auth })],
+  imports: [
+    ArcjetModule,
+    PrismaModule,
+    AuthModule.forRoot({ auth }),
+    UserModule,
+  ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ArcjetGuard }],
 })
