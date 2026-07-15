@@ -1,5 +1,6 @@
 import { Controller, Get, Param } from '@nestjs/common';
 import { Roles } from '@thallesp/nestjs-better-auth';
+import { ResponseMessage } from '../../common/decorators/response-message.decorator';
 import { UserService } from './user.service';
 
 @Controller('user')
@@ -8,6 +9,7 @@ export class UserController {
 
   @Get('all')
   @Roles(['ADMIN'])
+  @ResponseMessage('Users fetched successfully')
   findAll() {
     return this.userService.findAll();
   }
