@@ -16,6 +16,15 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
   },
+  user: {
+    additionalFields: {
+      role: {
+        type: 'string',
+        defaultValue: 'PARTICIPANT',
+        input: false, // can't be set at sign-up, server/admin sets it only
+      },
+    },
+  },
 });
 
 export type Session = typeof auth.$Infer.Session;
