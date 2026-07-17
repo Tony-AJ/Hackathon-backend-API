@@ -2,97 +2,748 @@
   <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
 </p>
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+# 🚀 Hackathon Backend API
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+A production-ready **NestJS 11** REST API backend for managing hackathons and participants. Built with a strong focus on security, clean architecture, and developer experience.
 
-## Description
+---
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## 📋 Table of Contents
 
-## Project setup
+- [Overview](#overview)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Architecture](#architecture)
+- [Database Schema](#database-schema)
+- [API Reference](#api-reference)
+- [Authentication](#authentication)
+- [Security](#security)
+- [Environment Variables](#environment-variables)
+- [Getting Started](#getting-started)
+  - [1. Prerequisites](#1-prerequisites)
+  - [2. Clone & Install Packages](#2-clone--install-packages)
+  - [3. Configure Environment](#3-configure-environment)
+  - [4. Database Setup](#4-database-setup)
+  - [5. Start the Application](#5-start-the-application)
+  - [6. Verify & Explore](#6-verify--explore)
+  - [Troubleshooting](#troubleshooting)
+- [Scripts](#scripts)
+- [Common Patterns](#common-patterns)
+- [Testing](#testing)
 
-```bash
-$ npm install
+---
+
+## Overview
+
+This backend powers a hackathon management platform where:
+
+- **Admins** can create, update, and delete hackathons.
+- **Participants** can browse and join active hackathons.
+- All requests are protected by Arcjet (rate limiting, bot detection, and shield).
+- Authentication is handled by **Better Auth** with email/password support and role-based access control.
+
+---
+
+## Tech Stack
+
+| Category         | Technology                                                                   |
+| ---------------- | ---------------------------------------------------------------------------- |
+| Framework        | [NestJS 11](https://nestjs.com/) (Express adapter)                           |
+| Language         | TypeScript 5                                                                 |
+| Database         | PostgreSQL                                                                   |
+| ORM              | [Prisma 7](https://www.prisma.io/) (with `@prisma/adapter-pg`)               |
+| Authentication   | [Better Auth](https://www.better-auth.com/) via `@thallesp/nestjs-better-auth` |
+| Security         | [Arcjet](https://arcjet.com/) — rate limiting, bot detection, shield         |
+| Validation       | `class-validator` + `class-transformer`                                      |
+| Testing          | Jest + Supertest                                                             |
+| Linting          | ESLint 9 + Prettier                                                          |
+
+---
+
+## Project Structure
+
+```
+src/
+├── main.ts                           # Application entry point
+├── app.module.ts                     # Root module — wires everything together
+├── app.controller.ts                 # Root health-check controller
+├── app.service.ts                    # Root service
+│
+├── common/                           # Shared cross-cutting concerns
+│   ├── decorators/
+│   │   └── response-message.decorator.ts   # @ResponseMessage() decorator
+│   ├── guards/
+│   │   └── arcjet.guard.ts                 # Global Arcjet security guard
+│   ├── interceptors/
+│   │   └── response.interceptor.ts         # Global response envelope interceptor
+│   └── pipes/
+│       └── validation-exception-factory.ts # Custom validation error formatter
+│
+├── lib/                              # Infrastructure integrations (all @Global())
+│   ├── arcjet/
+│   │   ├── arcjet.module.ts          # Arcjet module (global)
+│   │   └── arcjet.service.ts         # Arcjet client with shield, bot detection, rate limit
+│   ├── auth/
+│   │   └── auth.ts                   # Better Auth singleton (email/password, role field)
+│   └── database/
+│       ├── prisma.module.ts          # Prisma module (global)
+│       └── prisma.service.ts         # PrismaService with lifecycle hooks
+│
+├── module/                           # Feature modules
+│   ├── hackathon/
+│   │   ├── dto/
+│   │   │   ├── create-hackathon.dto.ts
+│   │   │   └── update-hackathon.dto.ts
+│   │   ├── hackathon.controller.ts
+│   │   ├── hackathon.service.ts
+│   │   ├── hackathon.module.ts
+│   │   ├── hackathon.controller.spec.ts
+│   │   └── hackathon.service.spec.ts
+│   └── user/
+│       ├── user.controller.ts
+│       ├── user.service.ts
+│       └── user.module.ts
+│
+└── generated/
+    └── prisma/                       # Auto-generated Prisma client (do not edit)
+
+prisma/
+├── schema.prisma                     # Prisma schema (source of truth for DB)
+└── migrations/                       # Auto-generated SQL migration history
 ```
 
-## Compile and run the project
+---
 
-```bash
-# development
-$ npm run start
+## Architecture
 
-# watch mode
-$ npm run start:dev
+### Module Graph
 
-# production mode
-$ npm run start:prod
+```
+AppModule
+├── ArcjetModule      (global) — provides ArcjetService
+├── PrismaModule      (global) — provides PrismaService
+├── AuthModule        (Better Auth integration)
+├── UserModule        → uses PrismaService
+└── HackathonModule   → uses PrismaService
 ```
 
-## Run tests
+### Request Lifecycle
 
-```bash
-# unit tests
-$ npm run test
+Every incoming HTTP request flows through:
 
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+```
+Request
+  │
+  ▼
+ArcjetGuard (global)        ← blocks bots, rate-limits, shields attacks
+  │
+  ▼
+BetterAuth Route Guard      ← verifies session token & enforces @Roles()
+  │
+  ▼
+ValidationPipe (global)     ← validates & transforms DTOs via class-validator
+  │
+  ▼
+Controller → Service → Prisma → PostgreSQL
+  │
+  ▼
+ResponseInterceptor (global) ← wraps all responses in { statusCode, message, data }
+  │
+  ▼
+Response
 ```
 
-## Deployment
+### Response Envelope
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+All successful API responses are wrapped in a consistent envelope:
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+```json
+{
+  "statusCode": 200,
+  "message": "Hackathon created successfully",
+  "data": { ... }
+}
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+The `message` is controlled via the `@ResponseMessage('...')` decorator on controller methods. If omitted, it defaults to `"Success"`.
 
-## Resources
+---
 
-Check out a few resources that may come in handy when working with NestJS:
+## Database Schema
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+The database uses **PostgreSQL** managed via Prisma. The generated client is output to `src/generated/prisma/`.
 
-## Support
+### Models
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+#### `User`
 
-## Stay in touch
+| Field           | Type       | Notes                                |
+| --------------- | ---------- | ------------------------------------ |
+| `id`            | `String`   | Primary key (set by Better Auth)     |
+| `name`          | `String`   |                                      |
+| `email`         | `String`   | Unique                               |
+| `emailVerified` | `Boolean`  | Default: `false`                     |
+| `image`         | `String?`  | Optional avatar URL                  |
+| `role`          | `Role`     | `PARTICIPANT` (default) or `ADMIN`   |
+| `createdAt`     | `DateTime` |                                      |
+| `updatedAt`     | `DateTime` |                                      |
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+#### `Session`
+
+Managed by Better Auth. Stores active user sessions with expiry, IP address, and user-agent.
+
+#### `Account`
+
+Managed by Better Auth. Stores OAuth provider tokens and linked provider accounts.
+
+#### `Verification`
+
+Managed by Better Auth. Stores pending verification tokens (e.g., email verification).
+
+#### `Hackathon`
+
+| Field         | Type       | Notes                            |
+| ------------- | ---------- | -------------------------------- |
+| `id`          | `String`   | CUID, primary key                |
+| `name`        | `String`   |                                  |
+| `description` | `String?`  | Optional                         |
+| `startDate`   | `DateTime` |                                  |
+| `endDate`     | `DateTime` |                                  |
+| `isActive`    | `Boolean`  | Default: `true`                  |
+| `authorId`    | `String`   | FK → `User.id` (cascade delete)  |
+| `createdAt`   | `DateTime` |                                  |
+| `updatedAt`   | `DateTime` |                                  |
+
+#### `HackathonParticipant`
+
+| Field         | Type       | Notes                                          |
+| ------------- | ---------- | ---------------------------------------------- |
+| `id`          | `String`   | CUID, primary key                              |
+| `hackathonId` | `String`   | FK → `Hackathon.id` (cascade delete)           |
+| `userId`      | `String`   | FK → `User.id` (cascade delete)                |
+| `joinedAt`    | `DateTime` | Default: now                                   |
+|               |            | **Unique constraint**: `(hackathonId, userId)` |
+
+### Entity Relationship Diagram
+
+```
+User ──────< Session               (1 user → many sessions)
+User ──────< Account               (1 user → many OAuth accounts)
+User ──────< Hackathon             (1 admin → many hackathons created)
+User ──────< HackathonParticipant  (1 user → many participations)
+Hackathon ─< HackathonParticipant  (1 hackathon → many participants)
+```
+
+---
+
+## API Reference
+
+> **Base URL:** `http://localhost:3000`
+
+### Authentication Routes
+
+These are handled automatically by `@thallesp/nestjs-better-auth` under `/api/auth/*`.
+
+| Method | Route                       | Description                    |
+| ------ | --------------------------- | ------------------------------ |
+| `POST` | `/api/auth/sign-up/email`   | Register a new user            |
+| `POST` | `/api/auth/sign-in/email`   | Sign in and get a session      |
+| `POST` | `/api/auth/sign-out`        | Sign out (invalidate session)  |
+| `GET`  | `/api/auth/session`         | Get current session info       |
+
+---
+
+### User Routes
+
+| Method | Route       | Auth Required | Role    | Description      |
+| ------ | ----------- | ------------- | ------- | ---------------- |
+| `GET`  | `/user/all` | ✅ Yes        | `ADMIN` | Get all users    |
+| `GET`  | `/user/:id` | ✅ Yes        | Any     | Get a user by ID |
+
+**Response – GET `/user/all`**
+
+```json
+{
+  "statusCode": 200,
+  "message": "Users fetched successfully",
+  "data": [
+    {
+      "id": "abc123",
+      "name": "Alice",
+      "email": "alice@example.com",
+      "role": "ADMIN"
+    }
+  ]
+}
+```
+
+---
+
+### Hackathon Routes
+
+| Method   | Route                   | Auth Required | Role          | Description                   |
+| -------- | ----------------------- | ------------- | ------------- | ----------------------------- |
+| `POST`   | `/hackathon`            | ✅ Yes        | `ADMIN`       | Create a new hackathon        |
+| `GET`    | `/hackathon`            | ❌ No         | Public        | Get all hackathons            |
+| `GET`    | `/hackathon/:id`        | ❌ No         | Public        | Get a hackathon by ID         |
+| `PATCH`  | `/hackathon/:id`        | ✅ Yes        | `ADMIN`       | Update a hackathon            |
+| `DELETE` | `/hackathon/:id`        | ✅ Yes        | `ADMIN`       | Delete a hackathon            |
+| `POST`   | `/hackathon/:id/join`   | ✅ Yes        | `PARTICIPANT` | Join an active hackathon      |
+
+**Request Body – POST `/hackathon`**
+
+```json
+{
+  "name": "AI Hackathon 2026",
+  "description": "Build the future with AI in 48 hours.",
+  "startsAt": "2026-08-01T09:00:00.000Z",
+  "endsAt": "2026-08-03T18:00:00.000Z",
+  "isActive": true
+}
+```
+
+| Field         | Type      | Required | Validation                   |
+| ------------- | --------- | -------- | ---------------------------- |
+| `name`        | `string`  | ✅       | Min 5 chars                  |
+| `description` | `string`  | ❌       | Min 10 chars, Max 1000 chars |
+| `startsAt`    | `Date`    | ✅       | Must be a future date        |
+| `endsAt`      | `Date`    | ✅       | Must be a future date        |
+| `isActive`    | `boolean` | ❌       | Default `true`               |
+
+**Response – POST `/hackathon`**
+
+```json
+{
+  "statusCode": 201,
+  "message": "Hackathon created successfully",
+  "data": {
+    "id": "clx...",
+    "name": "AI Hackathon 2026",
+    "startDate": "2026-08-01T09:00:00.000Z",
+    "endDate": "2026-08-03T18:00:00.000Z",
+    "isActive": true
+  }
+}
+```
+
+**Error – Join already-joined hackathon (400)**
+
+```json
+{
+  "statusCode": 400,
+  "message": "Already joined this hackathon"
+}
+```
+
+**Error – Join inactive or ended hackathon (400)**
+
+```json
+{
+  "statusCode": 400,
+  "message": "Hackathon is not active"
+}
+```
+
+---
+
+## Authentication
+
+Authentication is provided by **Better Auth** (`better-auth` + `@thallesp/nestjs-better-auth`).
+
+- **Strategy:** Email + Password (session-based)
+- **Sessions:** Stored in the PostgreSQL `session` table
+- **Role field:** The `User.role` field (`PARTICIPANT` | `ADMIN`) is added as an `additionalField` in Better Auth. It **cannot** be set at sign-up — it must be updated server-side or directly in the database by an admin.
+- **DI Design:** The `auth` singleton is instantiated before NestJS's DI container is built (required by `AuthModule.forRoot()`), so it uses its own dedicated `PrismaClient` instance rather than the injected `PrismaService`.
+
+### Role-Based Access Control
+
+The `@Roles(['ADMIN'])` / `@Roles(['PARTICIPANT'])` decorators from `@thallesp/nestjs-better-auth` are applied directly on controller methods to enforce role checks.
+
+```typescript
+@Post()
+@Roles(['ADMIN'])
+@ResponseMessage('Hackathon created successfully')
+create(@Body() dto: CreateHackathonDto, @Session() session: UserSession) {
+  return this.hackathonService.create(dto, session.user.id);
+}
+```
+
+---
+
+## Security
+
+Security is handled globally by **Arcjet** (`@arcjet/node`) applied as an `APP_GUARD` in `AppModule`. Every request passes through `ArcjetGuard` before reaching any controller.
+
+### Arcjet Rules (applied to every request)
+
+| Rule              | Configuration                                     |
+| ----------------- | ------------------------------------------------- |
+| **Shield**        | Protects against common web attacks (SQLi, XSS)  |
+| **Bot Detection** | Blocks bots; allows `CATEGORY:SEARCH_ENGINE`      |
+| **Rate Limiting** | Sliding window: **10 requests / 60 seconds**      |
+
+### Mode
+
+Controlled via the `ARCJET_MODE` environment variable:
+
+| Value      | Behavior                                                       |
+| ---------- | -------------------------------------------------------------- |
+| `LIVE`     | Actively blocks denied requests                                |
+| `DRY_RUN`  | Logs decisions but never blocks (**safe for development**)     |
+
+### Error Responses
+
+| Scenario      | HTTP Status | Message             |
+| ------------- | ----------- | ------------------- |
+| Rate limited  | `429`       | `Too many requests` |
+| Bot / Shield  | `403`       | `Request blocked`   |
+
+---
+
+## Environment Variables
+
+Copy `.env.example` to `.env` and fill in the values:
+
+```bash
+cp .env.example .env
+```
+
+| Variable       | Required | Description                                                                                  |
+| -------------- | -------- | -------------------------------------------------------------------------------------------- |
+| `DATABASE_URL` | ✅       | PostgreSQL connection string (e.g. `postgresql://user:pass@localhost:5432/mydb`)             |
+| `ARCJET_KEY`   | ✅       | Arcjet API key — get one free at [app.arcjet.com](https://app.arcjet.com)                   |
+| `ARCJET_MODE`  | ❌       | `LIVE` to block requests, `DRY_RUN` to only log (default: `DRY_RUN`)                        |
+| `PORT`         | ❌       | Server port (default: `3000`)                                                                |
+
+---
+
+## Getting Started
+
+### 1. Prerequisites
+
+Make sure the following tools are installed on your machine before continuing.
+
+#### Node.js & npm
+
+This project requires **Node.js 20+** and **npm 10+**.
+
+```bash
+# Check existing versions
+node --version    # should print v20.x.x or higher
+npm --version     # should print 10.x.x or higher
+```
+
+If not installed, download from [nodejs.org](https://nodejs.org/) (LTS recommended) or use a version manager:
+
+```bash
+# Using nvm (Linux/macOS)
+nvm install 20
+nvm use 20
+
+# Using fnm (cross-platform, faster)
+fnm install 20
+fnm use 20
+```
+
+#### PostgreSQL
+
+You need a running PostgreSQL database. Choose one option:
+
+| Option | How |
+| --- | --- |
+| **Local** | Install from [postgresql.org](https://www.postgresql.org/download/) — default port `5432` |
+| **Docker** | `docker run --name pg -e POSTGRES_PASSWORD=secret -p 5432:5432 -d postgres:16` |
+| **Hosted** | [Neon](https://neon.tech), [Supabase](https://supabase.com), [Railway](https://railway.app) (all have free tiers) |
+
+#### Arcjet Account
+
+Arcjet protects every request. Get a **free** API key:
+
+1. Sign up at [app.arcjet.com](https://app.arcjet.com)
+2. Create a new **Site**
+3. Copy the **API Key** — you'll need it in the next step
+
+---
+
+### 2. Clone & Install Packages
+
+```bash
+# Clone the repository
+git clone <repo-url>
+cd "NestJs backend application"
+```
+
+Install all Node.js dependencies defined in `package.json`:
+
+```bash
+npm install
+```
+
+> This installs both production dependencies (NestJS, Prisma, Better Auth, Arcjet, etc.)
+> and dev dependencies (Jest, ESLint, Prettier, TypeScript, etc.).
+
+**Expected output:** You should see packages being resolved and a `node_modules/` folder created.
+
+---
+
+### 3. Configure Environment
+
+Create your local environment file from the example:
+
+```bash
+# Linux / macOS
+cp .env.example .env
+
+# Windows (PowerShell)
+Copy-Item .env.example .env
+```
+
+Open `.env` in your editor and fill in the required values:
+
+```env
+# PostgreSQL connection string
+DATABASE_URL="postgresql://postgres:yourpassword@localhost:5432/hackathon_db"
+
+# Arcjet API key (from app.arcjet.com)
+ARCJET_KEY="ajkey_xxxxxxxxxxxxxxxxxxxxxxxx"
+
+# Optional: set to LIVE to actively block threats; DRY_RUN only logs (safe for dev)
+ARCJET_MODE="DRY_RUN"
+
+# Optional: change the server port (default: 3000)
+PORT=3000
+```
+
+> **Tip:** If using a hosted database (e.g. Neon), the `DATABASE_URL` is provided directly in their dashboard and looks like:
+> `postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require`
+
+---
+
+### 4. Database Setup
+
+Run these commands **in order** the first time you set up the project:
+
+#### Step 4a — Generate the Prisma Client
+
+This generates the TypeScript client from your `prisma/schema.prisma` into `src/generated/prisma/`.
+
+```bash
+npm run db:generate
+```
+
+> Re-run this any time you modify `schema.prisma`.
+
+#### Step 4b — Run Migrations
+
+This applies the migration history to your database, creating all tables.
+
+```bash
+npm run db:migrate
+```
+
+You will be prompted to name the migration (e.g. `init`). This creates the following tables:
+`user`, `session`, `account`, `verification`, `hackathon`, `hackathon_participant`
+
+#### (Optional) Browse the database visually
+
+```bash
+npm run db:studio
+# Opens Prisma Studio at http://localhost:5555
+```
+
+---
+
+### 5. Start the Application
+
+Choose the mode that fits your use case:
+
+#### Development Mode (recommended for local development)
+
+Watches for file changes and automatically restarts the server.
+
+```bash
+npm run start:dev
+```
+
+#### Debug Mode
+
+Starts with the Node.js inspector for attaching a debugger (e.g. VS Code).
+
+```bash
+npm run start:debug
+# Then in VS Code: Run > Attach to Node Process
+```
+
+#### Production Mode
+
+First compile TypeScript, then run the optimised JavaScript output:
+
+```bash
+# Step 1 — Build
+npm run build
+
+# Step 2 — Run
+npm run start:prod
+```
+
+---
+
+### 6. Verify & Explore
+
+Once the server is running, confirm it's healthy:
+
+```bash
+curl http://localhost:3000
+```
+
+Expected response:
+
+```json
+{
+  "statusCode": 200,
+  "message": "Success",
+  "data": "Hello World!"
+}
+```
+
+Try registering a user:
+
+```bash
+curl -X POST http://localhost:3000/api/auth/sign-up/email \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Alice", "email": "alice@example.com", "password": "secret123"}'
+```
+
+Fetch all hackathons (public route):
+
+```bash
+curl http://localhost:3000/hackathon
+```
+
+---
+
+### Troubleshooting
+
+| Problem | Cause | Fix |
+| --- | --- | --- |
+| `Cannot connect to database` | Wrong `DATABASE_URL` or DB not running | Check the connection string and confirm PostgreSQL is running |
+| `Environment variable not found: DATABASE_URL` | `.env` file missing or not loaded | Run `cp .env.example .env` and fill in values |
+| `@prisma/client did not initialize yet` | Prisma client not generated | Run `npm run db:generate` |
+| `Table does not exist` | Migrations not applied | Run `npm run db:migrate` |
+| `ARCJET_KEY is required` | Missing Arcjet key in `.env` | Add your key from [app.arcjet.com](https://app.arcjet.com) |
+| Port `3000` already in use | Another process on the port | Set `PORT=3001` in `.env` or kill the conflicting process |
+| `nest: command not found` | NestJS CLI not installed globally | Use `npx nest` or install globally: `npm i -g @nestjs/cli` |
+
+---
+
+## Scripts
+
+| Script                  | Description                                               |
+| ----------------------- | --------------------------------------------------------- |
+| `npm run start`         | Start in production mode (no watch)                       |
+| `npm run start:dev`     | Start with file watching (development)                    |
+| `npm run start:debug`   | Start in debug mode with Node inspector                   |
+| `npm run start:prod`    | Run compiled output from `dist/`                          |
+| `npm run build`         | Compile TypeScript to `dist/`                             |
+| `npm run format`        | Format all source files with Prettier                     |
+| `npm run lint`          | Lint and auto-fix with ESLint                             |
+| `npm test`              | Run all unit tests                                        |
+| `npm run test:watch`    | Run tests in watch mode                                   |
+| `npm run test:cov`      | Run tests and generate a coverage report                  |
+| `npm run test:debug`    | Debug tests with Node inspector                           |
+| `npm run test:e2e`      | Run end-to-end tests                                      |
+| `npm run db:generate`   | Re-generate Prisma client after schema changes            |
+| `npm run db:migrate`    | Create and apply a new database migration                 |
+| `npm run db:push`       | Push schema changes without a migration (prototyping only)|
+| `npm run db:format`     | Format `schema.prisma`                                    |
+| `npm run db:studio`     | Open Prisma Studio (visual database browser)              |
+
+---
+
+## Common Patterns
+
+### Adding a New Feature Module
+
+```bash
+# Generate scaffold with Nest CLI
+nest g module module/feature-name
+nest g service module/feature-name
+nest g controller module/feature-name
+```
+
+- Place feature modules in `src/module/<name>/`
+- DTOs go in `src/module/<name>/dto/`
+- Inject `PrismaService` via constructor — never instantiate directly with `new`
+
+### Adding a New Infrastructure Integration
+
+```bash
+nest g module lib/service-name
+nest g service lib/service-name
+```
+
+- Mark the module `@Global()` and import it **once** in `AppModule`
+- The service is then available across all feature modules without re-importing
+
+### Writing a Controller Method
+
+```typescript
+@Post()
+@Roles(['ADMIN'])
+@ResponseMessage('Resource created successfully')
+create(@Body() dto: CreateDto, @Session() session: UserSession) {
+  return this.myService.create(dto, session.user.id);
+}
+```
+
+### Writing a DTO
+
+Use `class-validator` decorators. The global `ValidationPipe` with `transform: true` handles validation and type coercion automatically.
+
+```typescript
+import { Type } from 'class-transformer';
+import { IsDate, IsNotEmpty, IsString, MinDate, MinLength } from 'class-validator';
+
+export class CreateHackathonDto {
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(5)
+  name!: string;
+
+  @Type(() => Date)
+  @IsDate()
+  @MinDate(new Date())
+  startsAt!: Date;
+}
+```
+
+---
+
+## Testing
+
+Unit tests use Jest and are co-located with source files (`*.spec.ts`).
+
+```bash
+# Run all unit tests
+npm test
+
+# Run with coverage report (output to ./coverage/)
+npm run test:cov
+
+# Run E2E tests (located in /test/)
+npm run test:e2e
+```
+
+Test configuration is in `package.json` under the `jest` key:
+
+- **Root:** `src/`
+- **Pattern:** `**/*.spec.ts`
+- **Environment:** `node`
+- **Transform:** `ts-jest`
+- **Coverage output:** `./coverage/`
+
+---
 
 ## License
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+UNLICENSED — private project.
