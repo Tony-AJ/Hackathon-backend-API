@@ -15,6 +15,14 @@ A production-ready **NestJS 11** REST API backend for managing hackathons and pa
 - [Project Structure](#project-structure)
 - [Architecture](#architecture)
 - [Database Schema](#database-schema)
+- [API Architecture Flow](#api-architecture-flow)
+  - [Complete Route Map](#complete-route-map)
+  - [Global Request Flow](#global-request-flow)
+  - [Authentication Flow](#authentication-flow)
+  - [Hackathon Flow (Admin)](#hackathon-flow-admin-operations)
+  - [Hackathon Flow (Participant)](#hackathon-flow-participant-operations)
+  - [User Flow](#user-flow)
+  - [Error Response Shapes](#error-response-shapes)
 - [API Reference](#api-reference)
 - [Authentication](#authentication)
 - [Security](#security)
@@ -236,9 +244,222 @@ Hackathon ─< HackathonParticipant  (1 hackathon → many participants)
 
 ---
 
+## API Architecture Flow
+
+### Complete Route Map
+
+Every API endpoint at a glance:
+
+| Method | Endpoint | Auth | Role | Controller | Service Method |
+|---|---|---|---|---|---|
+| `GET` | `/` | ❌ | Public | `AppController` | `getHello()` |
+| `POST` | `/api/auth/sign-up/email` | ❌ | Public | Better Auth | — |
+| `POST` | `/api/auth/sign-in/email` | ❌ | Public | Better Auth | — |
+| `POST` | `/api/auth/sign-out` | ✅ | Any | Better Auth | — |
+| `GET` | `/api/auth/session` | ✅ | Any | Better Auth | — |
+| `GET` | `/user/all` | ✅ | `ADMIN` | `UserController` | `findAll()` |
+| `GET` | `/user/:id` | ✅ | Any | `UserController` | `findOne(id)` |
+| `POST` | `/hackathon` | ✅ | `ADMIN` | `HackathonController` | `create(dto, userId)` |
+| `GET` | `/hackathon` | ❌ | Public | `HackathonController` | `findAll()` |
+| `GET` | `/hackathon/:id` | ❌ | Public | `HackathonController` | `findOne(id)` |
+| `PATCH` | `/hackathon/:id` | ✅ | `ADMIN` | `HackathonController` | `update(id, dto)` |
+| `DELETE` | `/hackathon/:id` | ✅ | `ADMIN` | `HackathonController` | `remove(id)` |
+| `POST` | `/hackathon/:id/join` | ✅ | `PARTICIPANT` | `HackathonController` | `join(id, userId)` |
+
+---
+
+### Global Request Flow
+
+Every request (regardless of route) passes through this global pipeline:
+
+```mermaid
+flowchart TD
+    A([HTTP Request]) --> B
+
+    subgraph GLOBAL["Global Pipeline (Applied to ALL Routes)"]
+        B["🛡️ ArcjetGuard\n(Global APP_GUARD)\n\nShield · Bot Detection · Rate Limit\n10 req / 60 sec sliding window"]
+        B -->|DENIED - Rate Limited| E1["❌ 429 Too Many Requests"]
+        B -->|DENIED - Bot / Shield| E2["❌ 403 Forbidden"]
+        B -->|ALLOWED| C
+
+        C["🔐 BetterAuth Guard\n(@Roles check)\n\nVerifies session token\nEnforces role restrictions"]
+        C -->|No session / wrong role| E3["❌ 401 Unauthorized\nor 403 Forbidden"]
+        C -->|Valid session & role| D
+
+        D["✅ ValidationPipe\n(class-validator + class-transformer)\n\nTransforms & validates request body"]
+        D -->|Invalid DTO| E4["❌ 400 Bad Request\n[{ property, message }]"]
+        D -->|Valid| F
+    end
+
+    F["🎯 Controller Method"]
+    F --> G["⚙️ Service Layer"]
+    G --> H[("🗄️ PostgreSQL\nvia Prisma")]
+    H --> G
+    G --> F
+
+    F --> I
+
+    subgraph RESP["Response Pipeline"]
+        I["📦 ResponseInterceptor\n\nWraps data in envelope:\n{ statusCode, message, data }"]
+    end
+
+    I --> J([✅ HTTP Response])
+```
+
+---
+
+### Authentication Flow
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant AJ as ArcjetGuard
+    participant BA as Better Auth
+    participant DB as PostgreSQL
+
+    Note over C,DB: Sign Up
+    C->>AJ: POST /api/auth/sign-up/email
+    AJ-->>AJ: Shield + Bot + Rate check
+    AJ->>BA: Pass request
+    BA->>DB: INSERT user + account (hashed password)
+    DB-->>BA: User record
+    BA-->>C: 200 { user, session token (cookie) }
+
+    Note over C,DB: Sign In
+    C->>AJ: POST /api/auth/sign-in/email
+    AJ->>BA: Pass request
+    BA->>DB: Lookup user, verify password
+    DB-->>BA: User + credentials
+    BA->>DB: INSERT session
+    BA-->>C: 200 { user, session token (cookie) }
+
+    Note over C,DB: Authenticated Request
+    C->>AJ: GET /user/all  (session cookie)
+    AJ->>BA: Pass request
+    BA->>DB: SELECT session WHERE token = ?
+    DB-->>BA: Session + User (role=ADMIN)
+    BA-->>C: 403 if role != ADMIN
+    BA->>BA: Role OK → continue
+    BA-->>C: 200 { statusCode, message, data }
+
+    Note over C,DB: Sign Out
+    C->>BA: POST /api/auth/sign-out
+    BA->>DB: DELETE session
+    BA-->>C: 200 OK
+```
+
+---
+
+### Hackathon Flow (Admin Operations)
+
+```mermaid
+flowchart LR
+    subgraph ADMIN["Admin (role = ADMIN)"]
+        A1["POST /hackathon\nCreate hackathon"]
+        A2["PATCH /hackathon/:id\nUpdate hackathon"]
+        A3["DELETE /hackathon/:id\nDelete hackathon"]
+    end
+
+    subgraph SERVICE["HackathonService"]
+        S1["create(dto, authorId)\n→ prisma.hackathon.create()"]
+        S2["update(id, dto)\n→ findOne() → prisma.hackathon.update()"]
+        S3["remove(id)\n→ findOne() → prisma.hackathon.delete()"]
+    end
+
+    subgraph DB["PostgreSQL"]
+        T1[("hackathon table")]
+    end
+
+    A1 -->|"✅ Roles(ADMIN)"| S1
+    A2 -->|"✅ Roles(ADMIN)"| S2
+    A3 -->|"✅ Roles(ADMIN)"| S3
+
+    S1 --> T1
+    S2 -->|"404 if not found"| T1
+    S3 -->|"404 if not found"| T1
+
+    T1 --> R["📦 ResponseInterceptor\n{ statusCode, message, data }"]
+```
+
+---
+
+### Hackathon Flow (Participant Operations)
+
+```mermaid
+flowchart TD
+    P1["POST /hackathon/:id/join\nParticipant joins a hackathon"]
+    P2["GET /hackathon\nList all hackathons (public)"]
+    P3["GET /hackathon/:id\nGet one hackathon (public)"]
+
+    G1{"ArcjetGuard"}
+    G2{"BetterAuth\nRoles(PARTICIPANT)"}
+
+    P1 --> G1
+    G1 -->|ALLOWED| G2
+    G2 -->|Not PARTICIPANT| E1["❌ 403 Forbidden"]
+    G2 -->|OK| J["HackathonService.join()"]
+
+    J --> C1{"hackathon.isActive?"}
+    C1 -->|No| E2["❌ 400 Hackathon is not active"]
+    C1 -->|Yes| C2{"endDate < now?"}
+    C2 -->|Yes| E3["❌ 400 Hackathon has already ended"]
+    C2 -->|No| C3["prisma.hackathonParticipant.create()"]
+    C3 -->|Unique constraint P2002| E4["❌ 400 Already joined this hackathon"]
+    C3 -->|Success| OK1["✅ 201 Joined hackathon successfully"]
+
+    P2 --> G3{"ArcjetGuard"}
+    G3 -->|ALLOWED| F1["HackathonService.findAll()\n→ prisma.hackathon.findMany()"]
+    F1 --> OK2["✅ 200 [ ...hackathons ]"]
+
+    P3 --> G4{"ArcjetGuard"}
+    G4 -->|ALLOWED| F2["HackathonService.findOne(id)\n→ prisma.hackathon.findUnique()"]
+    F2 -->|Not found| E5["❌ 404 Hackathon with id X not found"]
+    F2 -->|Found| OK3["✅ 200 hackathon"]
+```
+
+---
+
+### User Flow
+
+```mermaid
+flowchart TD
+    U1["GET /user/all\nAdmin fetches all users"]
+    U2["GET /user/:id\nFetch single user"]
+
+    U1 --> GA{"ArcjetGuard"}
+    GA -->|ALLOWED| RA{"Roles(ADMIN)"}
+    RA -->|Not ADMIN| E1["❌ 403 Forbidden"]
+    RA -->|OK| S1["UserService.findAll()\n→ prisma.user.findMany()"]
+    S1 --> R1["✅ 200 Users fetched successfully"]
+
+    U2 --> GB{"ArcjetGuard"}
+    GB -->|ALLOWED| RB{"Session valid?"}
+    RB -->|No| E2["❌ 401 Unauthorized"]
+    RB -->|Yes| S2["UserService.findOne(id)\n→ prisma.user.findUnique()"]
+    S2 -->|Not found| E3["❌ 404 User with id X not found"]
+    S2 -->|Found| R2["✅ 200 user object"]
+```
+
+---
+
+### Error Response Shapes
+
+| Scenario | Status | Response Body |
+|---|---|---|
+| Rate limited by Arcjet | `429` | `{ "statusCode": 429, "message": "Too many requests" }` |
+| Blocked by Arcjet (bot/shield) | `403` | `{ "statusCode": 403, "message": "Request blocked" }` |
+| Unauthenticated | `401` | `{ "statusCode": 401, "message": "Unauthorized" }` |
+| Wrong role | `403` | `{ "statusCode": 403, "message": "Forbidden resource" }` |
+| DTO validation failed | `400` | `{ "statusCode": 400, "message": [{ "property": "name", "message": "..." }] }` |
+| Resource not found | `404` | `{ "statusCode": 404, "message": "Hackathon with id X not found" }` |
+| Business rule violation | `400` | `{ "statusCode": 400, "message": "Already joined this hackathon" }` |
+
+---
+
 ## API Reference
 
 > **Base URL:** `http://localhost:3000`
+
 
 ### Authentication Routes
 
